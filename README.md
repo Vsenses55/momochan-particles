@@ -23,9 +23,11 @@ An interactive series of ink drawings of a cat, each rebuilt from tens of thousa
 
 The radius and strength sliders tune the force. The density slider (25–250%, default 190%) rebuilds the drawing with fewer or more particles: low is a loose, airy scatter, and high gets close to the original pen drawing.
 
-### Ink and dust
+### Ink, drift and dust
 
 The ink is **Indigo**: deep navy at rest, bleeding toward sky blue when the particles move. It's defined in the `PALETTES` list in `index.html` (paper, ink at rest, and the moving color) if you ever want to change it.
+
+**Drift** (on by default) has particles continuously peel off the edges of each drawing and float away on a slow current, fading out as they go, while they quietly re-form in place so the drawing never thins out.
 
 **Dust** toggles a sparse layer of faint ink motes drifting over the paper. It reacts to the cursor and Scatter like the drawings do.
 

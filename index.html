@@ -64,6 +64,7 @@
   <div class="row"><span class="label">Do</span>
     <button id="scatter">Scatter<kbd>space</kbd></button>
     <button id="dust" class="on">Dust</button>
+    <button id="drift" class="on">Drift</button>
   </div>
 </div>
 
@@ -370,7 +371,40 @@
         }
       }
     }
+    // edge score: how empty the neighbourhood is. Edges and wisps drift most, the interior rarely.
+    life = new Float32Array(N); fade = new Float32Array(N).fill(1);
+    const gh = Math.ceil(H / gridCell), occ = (cx, cy) => (cx < 0 || cy < 0 || cx >= gridW || cy >= gh) ? 0 : catGrid[cy * gridW + cx];
+    const ids = [], ws = []; let sx = 0, sy = 0, n = 0;
+    for (let i = 0; i < N; i++) {
+      if (isWord[i]) continue;
+      const cx = (hx[i] / gridCell) | 0, cy = (hy[i] / gridCell) | 0;
+      sx += hx[i]; sy += hy[i]; n++;
+      let empty = 0;
+      for (let oy = -2; oy <= 2; oy++) for (let ox2 = -2; ox2 <= 2; ox2++) if (occ(cx + ox2, cy + oy) < 4) empty++;
+      const w = empty / 25;
+      if (w > 0.04) { ids.push(i); ws.push(w * w); }
+    }
+    edgeIdx = Uint32Array.from(ids); edgeW = Float32Array.from(ws);
+    let acc = 0; for (let e = 0; e < edgeW.length; e++) { acc += edgeW[e]; edgeW[e] = acc; }   // cumulative, for weighted picks
+    cogX = n ? sx / n : W / 2; cogY = n ? sy / n : H / 2;
     purr = 0; stillT = 0; faceT = 0; blinkT = -1; blinkCool = 1.5 + Math.random() * 2; hearts.length = 0;
+  }
+  function releaseDrift(dt) {
+    if (!driftOn || !edgeIdx.length || springGain < 0.9) return;
+    driftAcc += dt * Math.min(3500, N * 0.016);              // particles per second
+    const total = edgeW[edgeW.length - 1];
+    while (driftAcc >= 1) {
+      driftAcc -= 1;
+      // weighted pick by edge score (binary search on the cumulative weights)
+      const r = Math.random() * total; let lo = 0, hi = edgeW.length - 1;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (edgeW[m] < r) lo = m + 1; else hi = m; }
+      const i = edgeIdx[lo];
+      if (life[i] > 0 || fade[i] < 1) continue;
+      life[i] = 4 + Math.random() * 5;
+      const ox2 = px[i] - cogX, oy2 = py[i] - cogY, d = Math.hypot(ox2, oy2) + 1;
+      vx[i] += ox2 / d * (0.5 + Math.random() * 0.7) * scale;
+      vy[i] += oy2 / d * (0.5 + Math.random() * 0.7) * scale - 0.3 * scale;
+    }
   }
   function onCat(x, y) {
     if (!catGrid) return false;
@@ -494,6 +528,7 @@
   }
 
   function scatter() {
+    if (life) { life.fill(0); fade.fill(1); }
     for (let i = 0; i < DN; i++) { const a = Math.random() * Math.PI * 2, s = (2 + Math.random() * 8) * scale; dvx_[i] += Math.cos(a) * s; dvy_[i] += Math.sin(a) * s; }
     for (let i = 0; i < N; i++) {
       const a = Math.random() * Math.PI * 2, s = (4 + Math.random() * 26) * scale;
@@ -508,6 +543,7 @@
   }
   document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
   document.getElementById('scatter').addEventListener('click', scatter);
+  document.getElementById('drift').addEventListener('click', e => { driftOn = !driftOn; e.currentTarget.classList.toggle('on', driftOn); });
   document.getElementById('dust').addEventListener('click', e => { dustOn = !dustOn; e.currentTarget.classList.toggle('on', dustOn); });
   setPalette(0);
   document.getElementById('prev').addEventListener('click', () => go(-1));
@@ -544,7 +580,9 @@
     const sweep = pointer.down ? 0.35 : 0.08;
     const breathe = 0.35 * scale;
     const f60 = dt * 60;
+    const dampDrift = Math.pow(0.975, f60);
     updateCute(dt);
+    releaseDrift(dt);
     const hum = purr * 0.55 * scale, gentle = 1 - purr;
     const blink = blinkAmount();
     const swayAng = feat.sway.map(A => A.wag
@@ -580,8 +618,27 @@
           }
         }
       }
-      let ax = (tx - x) * k[i] * springGain;
-      let ay = (ty - y) * k[i] * springGain;
+      let ax, ay;
+      const L = life[i];
+      if (L > 0) {
+        // adrift: a slow curling current, a gentle push away from her, a faint rise
+        const ang = Math.sin(x * 0.004 + t * 0.35 + ph) * 1.8 + Math.cos(y * 0.0035 - t * 0.27) * 1.6;
+        const ox2 = x - cogX, oy2 = y - cogY, d = Math.hypot(ox2, oy2) + 1;
+        ax = (Math.cos(ang) * 0.03 + ox2 / d * 0.02) * scale;
+        ay = (Math.sin(ang) * 0.03 + oy2 / d * 0.02 - 0.012) * scale;
+        const nl = L - dt;
+        fade[i] = Math.min(1, nl / 2.5);
+        if (nl <= 0) {                       // gone: quietly re-form in place
+          life[i] = 0; fade[i] = 0;
+          px[i] = tx; py[i] = ty; vx[i] = 0; vy[i] = 0;
+          continue;
+        }
+        life[i] = nl;
+      } else {
+        if (fade[i] < 1) fade[i] = Math.min(1, fade[i] + dt * 0.8);
+        ax = (tx - x) * k[i] * springGain;
+        ay = (ty - y) * k[i] * springGain;
+      }
 
       if (pa) {
         const dx = x - mx, dy = y - my, d2 = dx * dx + dy * dy;
@@ -606,8 +663,9 @@
           ax += pvx * fall * sweep; ay += pvy * fall * sweep;
         }
       }
-      let nvx = (vx[i] + ax * f60) * damp;
-      let nvy = (vy[i] + ay * f60) * damp;
+      const dmp = L > 0 ? dampDrift : damp;
+      let nvx = (vx[i] + ax * f60) * dmp;
+      let nvy = (vy[i] + ay * f60) * dmp;
       vx[i] = nvx; vy[i] = nvy;
       px[i] = x + nvx * f60; py[i] = y + nvy * f60;
     }
@@ -617,6 +675,8 @@
 
   // ---------- ambient dust ----------
   let DN = 0, dx_, dy_, dvx_, dvy_, da_, dph_, dustOn = true, dustFade = 1;
+  // ---------- drift: particles continuously peel off her edges and float away ----------
+  let driftOn = true, life, fade, edgeIdx = new Uint32Array(0), edgeW = new Float32Array(0), driftAcc = 0, cogX = 0, cogY = 0;
   function buildDust() {
     DN = Math.round(Math.min(2600, (W * H) / (1100 * scale * scale)));
     dx_ = new Float32Array(DN); dy_ = new Float32Array(DN); dvx_ = new Float32Array(DN); dvy_ = new Float32Array(DN);
@@ -671,7 +731,8 @@
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
       const j = (y * W + x) << 2;
       const sp = Math.min(1, Math.hypot(vx[i], vy[i]) / (10 * scale));
-      const a = 0.32 + ink[i] * 0.7;
+      const a = (0.32 + ink[i] * 0.7) * fade[i];
+      if (a <= 0.01) continue;
       // ink: subtract from the paper; fast particles bleed toward the palette's accent
       buf8[j]     -= a * (s0 + (m0 - s0) * sp);
       buf8[j + 1] -= a * (s1 + (m1 - s1) * sp);
