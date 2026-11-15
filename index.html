@@ -71,7 +71,7 @@
 <div class="nav">
   <span class="reading" id="reading"></span>
   <button id="prev" aria-label="Previous">←</button>
-  <span id="idx">01 / 02</span>
+  <span id="idx">01 / 05</span>
   <button id="next" aria-label="Next">→</button>
   <span class="prog"><i id="prog"></i></span>
 </div>
@@ -88,11 +88,10 @@
       ears: [{ pu: .44, pv: .215, tu: .44, tv: .035, w: .085 }, { pu: .745, pv: .25, tu: .925, tv: .135, w: .075 }],
       // her pendant swings from the collar ring
       sway: [{ pu: .503, pv: .462, tu: .5, tv: .575, w: .06, taper: 0, curl: 0.5, amp: 0.2, speed: 1.9 }] },
-    { src: 'assets/cat-02.jpg', glyphs: ['愛'],       reading: 'ai · love',  gamma: 1.5,  density: 1.7, glyphSize: 0.36, glyphY: 0.4,
-      eyes: [{ u: .558, v: .428, rx: .042, ry: .025, tilt: 18 }, { u: .722, v: .464, rx: .044, ry: .023 }],
-      ears: [{ pu: .56, pv: .335, tu: .535, tv: .235, w: .065 }, { pu: .79, pv: .41, tu: .935, tv: .335, w: .07 }],
-      // a slow, lazy tail wag that bends more toward the tip
-      sway: [{ pu: .72, pv: .19, tu: .95, tv: .02, w: .1, taper: 0.15, curl: 2.2, amp: 0.15, speed: 1.35, wag: true }] },
+    // the overhead glare: a stippled drawing, three glyphs stacked
+    { src: 'assets/cat-02.jpg', glyphs: ['不', '機', '嫌'], reading: 'fukigen · bad mood', gamma: 1.1, density: 1.5, glyphSize: 0.19, glyphY: 0.5,
+      eyes: [{ u: .428, v: .334, rx: .056, ry: .022, tilt: 22 }, { u: .674, v: .325, rx: .05, ry: .021, tilt: -24 }],
+      ears: [{ pu: .30, pv: .195, tu: .184, tv: .027, w: .085 }, { pu: .737, pv: .182, tu: .862, tv: .041, w: .08 }] },
     { src: 'assets/cat-03.jpg', glyphs: ['懐', '疑'], reading: 'kaigi · skeptical', gamma: 1.35, density: 1.6, glyphSize: 0.22, glyphY: 0.5,
       eyes: [{ u: .44, v: .241, rx: .052, ry: .02 }, { u: .672, v: .248, rx: .05, ry: .02 }],
       ears: [{ pu: .35, pv: .13, tu: .31, tv: .018, w: .075 }, { pu: .77, pv: .13, tu: .875, tv: .072, w: .07 }] },
@@ -100,6 +99,11 @@
       eyes: [{ u: .24, v: .465, rx: .022, ry: .024, tilt: 25 }, { u: .418, v: .479, rx: .044, ry: .022, tilt: -12 }],
       ears: [{ pu: .26, pv: .19, tu: .19, tv: .03, w: .07 }, { pu: .62, pv: .18, tu: .795, tv: .062, w: .07 }],
       sway: [{ pu: .475, pv: .605, tu: .49, tv: .69, w: .055, taper: 0, curl: 0.5, amp: 0.12, speed: 1.6 }] },
+    { src: 'assets/cat-05.jpg', glyphs: ['愛'],       reading: 'ai · love',  gamma: 1.5,  density: 1.7, glyphSize: 0.36, glyphY: 0.4,
+      eyes: [{ u: .558, v: .428, rx: .042, ry: .025, tilt: 18 }, { u: .722, v: .464, rx: .044, ry: .023 }],
+      ears: [{ pu: .56, pv: .335, tu: .535, tv: .235, w: .065 }, { pu: .79, pv: .41, tu: .935, tv: .335, w: .07 }],
+      // a slow, lazy tail wag that bends more toward the tip
+      sway: [{ pu: .72, pv: .19, tu: .95, tv: .02, w: .1, taper: 0.15, curl: 2.2, amp: 0.15, speed: 1.35, wag: true }] },
   ];
   scenes.forEach(sc => { sc.im = new Image(); sc.im.src = sc.src; });
   let cur = 0, img = scenes[0].im;
@@ -220,7 +224,8 @@
     };
     // ---- layout: snug the kanji to her, then center the pair as one unit ----
     const gap = dh * 0.03;                       // same breathing room for every drawing
-    const run = Math.max(6, Math.round(7 * scale));
+    // her edge = first solid run of fur, sized to the drawing (not the screen) so phones match desktop
+    const run = Math.max(4, Math.round(dh * 0.0086));
     const cx0 = fs * 0.6;
     drawGlyphs(cx0);
     const g = tctx.getImageData(0, 0, W, H).data;
@@ -240,7 +245,8 @@
         else cnt = Math.max(0, cnt - 1);
       }
     }
-    let cx = cx0 + (minGap < Infinity ? minGap - gap : 0) + (scenes[cur].glyphNudge || 0) * dh;
+    // desktop lets some kanji tuck into her a little; phones keep them fully beside her
+    let cx = cx0 + (minGap < Infinity ? minGap - gap : 0) + (narrow ? 0 : (scenes[cur].glyphNudge || 0)) * dh;
     gL += cx - cx0;
 
     // her ink bounds (ignoring stray specks)
@@ -350,7 +356,8 @@
       // eyes (a little beyond the eye so the lid fur comes along)
       for (let e = 0; e < feat.eyes.length; e++) {
         const E = feat.eyes[e], nx = (x - E.x) / (E.rx * 1.35), ny = (y - E.y) / (E.ry * 1.6), d = nx * nx + ny * ny;
-        if (d < 1) { part[i] = 1 + e; partW[i] = 1 - d; }
+        // the whole eye closes fully; only the lid fur around it eases off toward the edge
+        if (d < 1) { part[i] = 1 + e; partW[i] = Math.min(1, (1 - d) / 0.45); }
       }
       // ears: along the base→tip axis, narrowing toward the tip; the base stays put
       for (let e = 0; e < feat.ears.length; e++) {
@@ -391,7 +398,7 @@
   }
   function releaseDrift(dt) {
     if (!driftOn || !edgeIdx.length || springGain < 0.9) return;
-    driftAcc += dt * Math.min(3500, N * 0.016);              // particles per second
+    driftAcc += dt * Math.min(4400, N * 0.02);               // particles per second
     const total = edgeW[edgeW.length - 1];
     while (driftAcc >= 1) {
       driftAcc -= 1;
@@ -411,9 +418,10 @@
     const gi = ((y / gridCell) | 0) * gridW + ((x / gridCell) | 0);
     return gi >= 0 && gi < catGrid.length && catGrid[gi] > 6;
   }
-  function blinkAmount() {               // slow blink: close 0.45s, hold 0.35s, open 0.6s
+  const BLINK_C = 0.26, BLINK_H = 0.2, BLINK_O = 0.36;   // close, hold shut, open (seconds)
+  function blinkAmount() {
     if (blinkT < 0) return 0;
-    const c = 0.45, h = 0.35, o = 0.6, e = (u) => u * u * (3 - 2 * u);
+    const c = BLINK_C, h = BLINK_H, o = BLINK_O, e = (u) => u * u * (3 - 2 * u);
     if (blinkT < c) return e(blinkT / c);
     if (blinkT < c + h) return 1;
     if (blinkT < c + h + o) return 1 - e((blinkT - c - h) / o);
@@ -458,7 +466,7 @@
     } else faceT = 0;
     blinkCool -= dt;
     if (blinkT < 0 && blinkCool <= 0) { blinkT = 0; blinkCool = 3.5 + Math.random() * 5; }
-    if (blinkT >= 0) { blinkT += dt; if (blinkT > 1.4) blinkT = -1; }
+    if (blinkT >= 0) { blinkT += dt; if (blinkT > BLINK_C + BLINK_H + BLINK_O) blinkT = -1; }
     // ear twitch: brush past an ear
     feat.ears.forEach((A, e) => {
       const S_ = earState[e]; S_.cool -= dt; S_.t += dt;
@@ -602,7 +610,7 @@
         if (pf <= 2 && blink) {
           const E = feat.eyes[pf - 1];
           // lids close onto a line through the eye, tilted to follow her head
-          const d = (tx - E.x) * E.nx + (ty - E.y) * E.ny, c = d * blink * 0.9 * partW[i];
+          const d = (tx - E.x) * E.nx + (ty - E.y) * E.ny, c = d * blink * partW[i];
           tx -= E.nx * c; ty -= E.ny * c;
         } else if (pf >= 5) {
           const a = swayAng[pf - 5] * partW[i];
@@ -786,7 +794,7 @@
   scenes[0].im.onload = async () => {
     try {
       await Promise.race([
-        Promise.all([document.fonts.load('900 100px "WordFace"', '希望愛懐疑不安'), document.fonts.load('900 100px "Noto Sans JP"', '希望愛懐疑不安')]),
+        Promise.all([document.fonts.load('900 100px "WordFace"', '希望愛懐疑不安機嫌'), document.fonts.load('900 100px "Noto Sans JP"', '希望愛懐疑不安機嫌')]),
         new Promise(r => setTimeout(r, 2500))
       ]);
     } catch (e) {}
