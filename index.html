@@ -89,7 +89,7 @@
   // ---------- the series ----------
   const scenes = [
     { src: 'assets/cat-01.jpg', glyphs: ['希', '望'], reading: 'kibō · hope', gamma: 0.85, density: 1,   glyphSize: 0.27, glyphY: 0.5, glyphNudge: 0.075,
-      eyes: [{ u: .48, v: .276, rx: .05, ry: .032, tilt: 15 }, { u: .685, v: .315, rx: .05, ry: .03 }],
+      eyes: [{ u: .4825, v: .2812, rx: .0425, ry: .025, tilt: 10, lid: true }, { u: .6993, v: .3185, rx: .054, ry: .0213, tilt: -4, lid: true }],
       ears: [{ pu: .44, pv: .215, tu: .44, tv: .035, w: .085 }, { pu: .745, pv: .25, tu: .925, tv: .135, w: .075 }],
       // her pendant swings from the collar ring
       sway: [{ pu: .503, pv: .462, tu: .5, tv: .575, w: .06, taper: 0, curl: 0.5, amp: 0.2, speed: 1.9 }] },
@@ -98,14 +98,14 @@
       eyes: [{ u: .428, v: .334, rx: .056, ry: .022, tilt: 22 }, { u: .674, v: .325, rx: .05, ry: .021, tilt: -24 }],
       ears: [{ pu: .30, pv: .195, tu: .184, tv: .027, w: .085 }, { pu: .737, pv: .182, tu: .862, tv: .041, w: .08 }] },
     { src: 'assets/cat-03.jpg', glyphs: ['懐', '疑'], reading: 'kaigi · skeptical', gamma: 1.35, density: 1.6, glyphSize: 0.22, glyphY: 0.5,
-      eyes: [{ u: .44, v: .241, rx: .052, ry: .02 }, { u: .672, v: .248, rx: .05, ry: .02 }],
+      eyes: [{ u: .4358, v: .2427, rx: .0486, ry: .0176, tilt: 15.5, lid: true }, { u: .6825, v: .2483, rx: .0505, ry: .016, tilt: -8, lid: true }],
       ears: [{ pu: .35, pv: .13, tu: .31, tv: .018, w: .075 }, { pu: .77, pv: .13, tu: .875, tv: .072, w: .07 }] },
     { src: 'assets/cat-04.jpg', glyphs: ['不', '安'], reading: 'fuan · uneasy', scale: 0.8, gamma: 1.5, density: 1.7, glyphSize: 0.22, glyphY: 0.5, glyphNudge: 0.1,
       eyes: [{ u: .24, v: .465, rx: .022, ry: .024, tilt: 25 }, { u: .418, v: .479, rx: .044, ry: .022, tilt: -12 }],
       ears: [{ pu: .26, pv: .19, tu: .19, tv: .03, w: .07 }, { pu: .62, pv: .18, tu: .795, tv: .062, w: .07 }],
       sway: [{ pu: .475, pv: .605, tu: .49, tv: .69, w: .055, taper: 0, curl: 0.5, amp: 0.12, speed: 1.6 }] },
     { src: 'assets/cat-05.jpg', glyphs: ['愛'],       reading: 'ai · love',  gamma: 1.5,  density: 1.7, glyphSize: 0.36, glyphY: 0.4,
-      eyes: [{ u: .558, v: .428, rx: .042, ry: .025, tilt: 18 }, { u: .722, v: .464, rx: .044, ry: .023 }],
+      eyes: [{ u: .5587, v: .4297, rx: .0366, ry: .013, tilt: 40, lid: true }, { u: .7194, v: .4636, rx: .0325, ry: .0113, tilt: -5, lid: true }],
       ears: [{ pu: .56, pv: .335, tu: .535, tv: .235, w: .065 }, { pu: .79, pv: .41, tu: .935, tv: .335, w: .07 }],
       // a slow, lazy tail wag that bends more toward the tip
       sway: [{ pu: .72, pv: .19, tu: .95, tv: .02, w: .1, taper: 0.15, curl: 2.2, amp: 0.15, speed: 1.35, wag: true }] },
@@ -340,7 +340,7 @@
   function tagFeatures(ox, oy, dw, dh) {
     const sc = scenes[cur];
     part = new Uint8Array(N); partW = new Float32Array(N);
-    feat.eyes = sc.eyes.map(e => { const a = (e.tilt || 0) * Math.PI / 180; return { x: ox + e.u * dw, y: oy + e.v * dh, rx: e.rx * dw, ry: e.ry * dh, nx: -Math.sin(a), ny: Math.cos(a) }; });
+    feat.eyes = sc.eyes.map(e => { const a = (e.tilt || 0) * Math.PI / 180; return { x: ox + e.u * dw, y: oy + e.v * dh, rx: e.rx * dw, ry: e.ry * dh, nx: -Math.sin(a), ny: Math.cos(a), ax: Math.cos(a), ay: Math.sin(a), lid: !!e.lid }; });
     feat.ears = sc.ears.map(e => {
       const pxv = ox + e.pu * dw, pyv = oy + e.pv * dh, txv = ox + e.tu * dw, tyv = oy + e.tv * dh;
       const len = Math.hypot(txv - pxv, tyv - pyv);
@@ -360,7 +360,16 @@
       if (gi >= 0 && gi < catGrid.length) catGrid[gi]++;
       // eyes (a little beyond the eye so the lid fur comes along)
       for (let e = 0; e < feat.eyes.length; e++) {
-        const E = feat.eyes[e], nx = (x - E.x) / (E.rx * 1.35), ny = (y - E.y) / (E.ry * 1.6), d = nx * nx + ny * ny;
+        const E = feat.eyes[e];
+        if (E.lid) {
+          // sliding lids: tag a band above and below the eye (in the eye's own tilted frame) so the
+          // surrounding fur can slide over it; weight eases off toward the corners
+          const tu = (x - E.x) * E.ax + (y - E.y) * E.ay, tn = (x - E.x) * E.nx + (y - E.y) * E.ny;
+          const lu = tu / (E.rx * 1.3);
+          if (Math.abs(lu) < 1 && tn > -E.ry * 3.5 && tn < E.ry * 3) { part[i] = 1 + e; partW[i] = (1 - lu * lu) ** 0.7; }
+          continue;
+        }
+        const nx = (x - E.x) / (E.rx * 1.35), ny = (y - E.y) / (E.ry * 1.6), d = nx * nx + ny * ny;
         // the whole eye closes fully; only the lid fur around it eases off toward the edge
         if (d < 1) { part[i] = 1 + e; partW[i] = Math.min(1, (1 - d) / 0.45); }
       }
@@ -369,6 +378,7 @@
         const A = feat.ears[e], dx = x - A.px, dy = y - A.py;
         const along = (dx * A.ax + dy * A.ay) / A.len, across = Math.abs(dx * A.ay - dy * A.ax);
         if (along > -0.05 && along < 1.15 && across < A.w * (1.15 - along * 0.6)) {
+          if (part[i] && part[i] <= 2 && feat.eyes[part[i] - 1].lid && along < 0.35) continue;   // lid fur wins near the ear base
           part[i] = 3 + e; partW[i] = Math.min(1, Math.max(0, (along + 0.05) / 0.6)) ** 1.5;
         }
       }
@@ -614,9 +624,22 @@
       if (pf) {
         if (pf <= 2 && blink) {
           const E = feat.eyes[pf - 1];
-          // lids close onto a line through the eye, tilted to follow her head
-          const d = (tx - E.x) * E.nx + (ty - E.y) * E.ny, c = d * blink * partW[i];
-          tx -= E.nx * c; ty -= E.ny * c;
+          const d = (tx - E.x) * E.nx + (ty - E.y) * E.ny;
+          if (E.lid) {
+            // upper lid slides down over the eye, dragging the fur above it; lower lid rises a little.
+            // Everything stays continuous, so the fur stretches over the eye instead of leaving a gap.
+            const ry = E.ry, dl = ry * 0.1, b = blink * partW[i];
+            let dp;
+            if (d < -ry) { const f = Math.max(0, 1 + (d + ry) / (2.4 * ry)); dp = d + (dl + ry) * 0.95 * b * f * f; }
+            else if (d < dl) dp = dl + (d - dl) * (1 - 0.95 * b);
+            else if (d < ry) dp = dl + (d - dl) * (1 - 0.85 * b);
+            else { const f = Math.max(0, 1 - (d - ry) / (1.9 * ry)); dp = d - (ry - dl) * 0.85 * b * f * f; }
+            tx += E.nx * (dp - d); ty += E.ny * (dp - d);
+          } else {
+            // lids close onto a line through the eye, tilted to follow her head
+            const c = d * blink * partW[i];
+            tx -= E.nx * c; ty -= E.ny * c;
+          }
         } else if (pf >= 5) {
           const a = swayAng[pf - 5] * partW[i];
           if (a) {
