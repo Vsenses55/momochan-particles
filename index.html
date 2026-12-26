@@ -86,6 +86,8 @@
 (() => {
   const canvas = document.getElementById('c');
   const ctx = canvas.getContext('2d');
+  const SHOW_WORD = false;   // kanji beside each cat (set true to bring them back)
+  const CAT_SCALE = 0.88;    // overall size of the drawings
   // ---------- the series ----------
   const scenes = [
     { src: 'assets/cat-01.jpg', glyphs: ['希', '望'], reading: 'kibō · hope', gamma: 0.85, density: 1,   glyphSize: 0.27, glyphY: 0.5, glyphNudge: 0.075,
@@ -159,19 +161,19 @@
     // Fit cat: tall on desktop, offset right of the UI; centered on mobile
     const ar = img.width / img.height;
     const narrow = cssW < 700;
-    const KW = 0.3;                       // kanji column width as a share of cat height
+    const KW = SHOW_WORD ? 0.3 : 0;       // kanji column width as a share of cat height
     let dh, dw, ox, oy;
     if (narrow) {
       // phone: cat + kanji side by side, sitting above the controls
       const availH = H - 240 * scale - 24 * scale;
-      dh = Math.min(availH * 0.95, (W * 0.94) / (ar + KW));
+      dh = Math.min(availH * 0.95, (W * 0.94) / (ar + KW)) * CAT_SCALE;
       dw = dh * ar;
       ox = (W - (dw + dh * KW)) / 2 + dh * KW;
       oy = 24 * scale + (availH - dh) / 2;
     } else {
       dh = H * 0.9; dw = dh * ar;
       if (dw > W * 0.92) { dw = W * 0.92; dh = dw / ar; }
-      dh *= scenes[cur].scale || 1; dw = dh * ar;
+      dh *= (scenes[cur].scale || 1) * CAT_SCALE; dw = dh * ar;
       ox = Math.max((W - dw) / 2, W * 0.5 - dw * 0.42);
       oy = (H - dh) / 2;
     }
@@ -212,6 +214,20 @@
     }
     let catCount = tx.length;
 
+    if (!SHOW_WORD) {
+      // no kanji: center her by her own ink (ignoring stray specks)
+      const colN = new Uint16Array(sw), rowN = new Uint16Array(sh);
+      for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (weights[y * sw + x] > 0.15) { colN[x]++; rowN[y]++; }
+      let cL = 0, cR = sw - 1, cT = 0, cB = sh - 1;
+      for (let x = 0; x < sw; x++) if (colN[x] > 3) { cL = x; break; }
+      for (let x = sw - 1; x >= 0; x--) if (colN[x] > 3) { cR = x; break; }
+      for (let y = 0; y < sh; y++) if (rowN[y] > 3) { cT = y; break; }
+      for (let y = sh - 1; y >= 0; y--) if (rowN[y] > 3) { cB = y; break; }
+      const areaT = narrow ? 64 * scale : 0, areaB = narrow ? H - 250 * scale : H;
+      const ddx = W / 2 - (ox + (cL + cR) / 2), ddy = (areaT + areaB) / 2 - (oy + (cT + cB) / 2);
+      for (let i = 0; i < catCount; i++) { tx[i] += ddx; ty[i] += ddy; }
+      ox += ddx; oy += ddy;
+    } else {
     // ---- the word, set over her in the same ink ----
     const glyphs = scenes[cur].glyphs;
     const fam = '"WordFace", "Kozuka Gothic Pr6N", "Noto Sans JP", sans-serif';
@@ -299,6 +315,8 @@
       if (al > 0.3 && Math.random() < tp * al * (1 - occ * 0.82)) {
         tx.push(x + Math.random() - 0.5); ty.push(y + Math.random() - 0.5); ti.push(0.75);
       }
+    }
+
     }
 
     const prevN = N, opx = px, opy = py;
